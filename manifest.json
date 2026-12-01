@@ -1,0 +1,20 @@
+{
+  "name": "英语图文课",
+  "short_name": "英语图文课",
+  "description": "四级英语图文速学：句型、语法、写作，每天一课",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5efe3",
+  "theme_color": "#f5efe3",
+  "icons": [
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
