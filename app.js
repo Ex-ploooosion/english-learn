@@ -878,7 +878,10 @@
       var wid = wr ? wr.getAttribute('data-w') : null;
       if (wid) {
         if (state.wordsKnown[wid]) delete state.wordsKnown[wid];
-        else state.wordsKnown[wid] = 1;
+        else {
+          state.wordsKnown[wid] = 1;
+          delete state.wordsWrong[wid];
+        }
         saveState();
         wordRowRefresh(wr, wid);
       }
@@ -890,7 +893,10 @@
       var wid2 = wr2 ? wr2.getAttribute('data-w') : null;
       if (wid2) {
         if (state.wordsWrong[wid2]) delete state.wordsWrong[wid2];
-        else state.wordsWrong[wid2] = 1;
+        else {
+          state.wordsWrong[wid2] = 1;
+          delete state.wordsKnown[wid2];
+        }
         saveState();
         wordRowRefresh(wr2, wid2);
         if (wordFilter === 'wrong' && !state.wordsWrong[wid2]) wr2.hidden = true;
