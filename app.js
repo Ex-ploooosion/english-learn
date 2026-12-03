@@ -12,6 +12,19 @@
   var byId = new Map();
   lessons.forEach(function (l) { byId.set(l.id, l); });
 
+  var WORDS = (window.WORDS || []).slice().sort(function (a, b) { return a.tier - b.tier; });
+  var wordById = new Map();
+  WORDS.forEach(function (w) { wordById.set(w.w, w); });
+  var WORD_TIERS = {
+    1: { name: '高频必考', sub: '最常考，先刷这一档', css: '--t1' },
+    2: { name: '中频常考', sub: '阅读里反复出现', css: '--t2' },
+    3: { name: '低频偶考', sub: '认得就行，不硬背', css: '--t3' }
+  };
+  var wordFilter = 'all';
+  var swipeCurrent = null;
+  var swipeBasePos = -1;
+  var swipeBusy = false;
+
   var TIERS = {
     1: { name: '第一梯队', stars: '★★★★★', sub: '必学骨架', note: '先把句子拆明白', css: '--t1' },
     2: { name: '第二梯队', stars: '★★★★', sub: '语法最小集', note: '够看懂题目和短句', css: '--t2' },
@@ -32,7 +45,7 @@
   }
 
   function loadState() {
-    var out = { done: {}, last: null, quiz: {}, daily: { date: '', ids: [] } };
+    var out = { done: {}, last: null, quiz: {}, daily: { date: '', ids: [] }, wordsKnown: {}, wordsWrong: {} };
     try {
       var raw = localStorage.getItem(KEY);
       if (raw) {
@@ -42,6 +55,8 @@
           if (p.last != null) out.last = Number(p.last) || null;
           if (p.quiz && typeof p.quiz === 'object') out.quiz = p.quiz;
           if (p.daily && typeof p.daily === 'object' && Array.isArray(p.daily.ids)) out.daily = p.daily;
+          if (p.wordsKnown && typeof p.wordsKnown === 'object') out.wordsKnown = p.wordsKnown;
+          if (p.wordsWrong && typeof p.wordsWrong === 'object') out.wordsWrong = p.wordsWrong;
         }
       }
     } catch (e) {}
@@ -55,6 +70,16 @@
       if (/^\d+-\d+$/.test(k)) qclean[k] = 1;
     });
     out.quiz = qclean;
+    var kclean = {};
+    Object.keys(out.wordsKnown).forEach(function (k) {
+      if (wordById.has(k)) kclean[k] = 1;
+    });
+    out.wordsKnown = kclean;
+    var wclean = {};
+    Object.keys(out.wordsWrong).forEach(function (k) {
+      if (wordById.has(k)) wclean[k] = 1;
+    });
+    out.wordsWrong = wclean;
     if (out.last != null && !byId.has(out.last)) out.last = null;
     ensureToday(out);
     return out;
@@ -136,12 +161,19 @@
       var d = items.filter(function (l) { return state.done[l.id]; }).length;
       var cards = items.map(function (l) {
         var isDone = !!state.done[l.id];
+        var rel = relatedWords(l);
+        var relHtml = rel.length
+          ? '<span class="card-words">' + rel.map(function (w) {
+              return '<span class="cw"><b>' + esc(w.w) + '</b>' + esc(shortMean(w)) + '</span>';
+            }).join('') + '</span>'
+          : '';
         return '' +
           '<button class="card' + (isDone ? ' is-done' : '') + '" data-id="' + l.id + '" style="--tc: var(' + meta.css + ')" type="button">' +
             '<span class="card-num">' + String(l.id).padStart(2, '0') + '</span>' +
             '<span class="card-body">' +
               '<span class="card-title">' + esc(l.title) + '</span>' +
               '<span class="card-hook">' + esc(l.hook) + '</span>' +
+              relHtml +
             '</span>' +
             '<span class="card-side">' +
               '<span class="card-time">' + l.minutes + ' 分钟</span>' +
@@ -176,7 +208,7 @@
         '<section class="hero">' +
           '<p class="eyebrow">大学英语四级 · 图文速学</p>' +
           '<h1>一天一课，<br>把英语<em>看懂</em>。</h1>' +
-          '<p class="hero-sub">' + total + ' 张图文卡片 · 每张 3–6 分钟 · 一个句型或语法点 + 例句 + 易错点 + 自测，不用追长视频。</p>' +
+          '<p class="hero-sub">' + total + ' 张图文卡片 · ' + WORDS.length + ' 个四级高频词 · 每天一课，再加几张词卡，不用追长视频。</p>' +
           '<div class="hero-row">' +
             '<div class="ring" role="img" aria-label="已学 ' + done + ' / ' + total + '">' +
               '<svg viewBox="0 0 100 100">' +
@@ -200,6 +232,8 @@
             '<span>' + (quotaMet ? '走够了就停。明天同一时间再来，不抢跑。' : '每天固定一小步，学完就停，好天气也不多走。') + '</span>' +
           '</div>' +
         '</div>' +
+
+        modeTabs('home') +
 
         (allDone ? '<div class="finish-banner"><span>✓</span><span>这几课都过完了。接下来：拿一套四级真题，把阅读里不认识的句子拆一遍。</span></div>' : '') +
 
@@ -239,6 +273,270 @@
     });
     Array.prototype.forEach.call(app.querySelectorAll('.chip'), function (chip) {
       chip.classList.toggle('is-on', chip.getAttribute('data-filter') === homeFilter);
+    });
+  }
+
+  /* ------------------------------ 单词 ------------------------------ */
+  function relatedWords(l) {
+    return WORDS.filter(function (w) {
+      return w.lessons && w.lessons.indexOf(l.id) >= 0;
+    }).slice(0, 3);
+  }
+
+  function shortMean(w) {
+    return String(w.mean).split(/[；;，,]/)[0];
+  }
+
+  function wordCounts() {
+    return {
+      known: Object.keys(state.wordsKnown).length,
+      wrong: Object.keys(state.wordsWrong).length
+    };
+  }
+
+  function modeTabs(active) {
+    function cls(name) { return 'mode-tab' + (active === name ? ' is-on' : ''); }
+    return '' +
+      '<div class="mode-tabs" role="group" aria-label="学习模式">' +
+        '<button class="' + cls('home') + '" data-mode="home" type="button">课程</button>' +
+        '<button class="' + cls('words') + '" data-mode="words" type="button">记单词 <span class="mt-count">' + WORDS.length + '</span></button>' +
+        '<button class="' + cls('swipe') + '" data-mode="swipe" type="button">刷词</button>' +
+      '</div>';
+  }
+
+  function wordRow(w) {
+    var isKnown = !!state.wordsKnown[w.w];
+    var isWrong = !!state.wordsWrong[w.w];
+    var mark = isWrong ? '错题' : (isKnown ? '✓' : '');
+    return '' +
+      '<div class="wrow' + (isKnown ? ' is-known' : '') + (isWrong ? ' is-wrong' : '') + '" data-w="' + esc(w.w) + '" data-tier="' + w.tier + '">' +
+        '<button class="wrow-main" data-word-open type="button">' +
+          '<span class="wword">' + esc(w.w) + '</span>' +
+          '<span class="wipa">' + esc(w.ipa) + ' · ' + esc(w.pos) + '</span>' +
+          '<span class="wmean">' + esc(w.mean) + '</span>' +
+          '<span class="wmark">' + mark + '</span>' +
+        '</button>' +
+        '<div class="wrow-more" hidden>' +
+          '<p class="wex">' + esc(w.ex) + '<span>' + esc(w.exZh) + '</span></p>' +
+          '<div class="wacts">' +
+            '<button class="wbtn' + (isKnown ? ' is-on' : '') + '" data-word-known type="button">' + (isKnown ? '✓ 已认识' : '✓ 认识') + '</button>' +
+            '<button class="wbtn' + (isWrong ? ' is-on' : '') + '" data-word-wrong type="button">' + (isWrong ? '移出错题本' : '⚑ 加入错题本') + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function wordRowRefresh(row, id) {
+    var known = !!state.wordsKnown[id];
+    var wrong = !!state.wordsWrong[id];
+    row.classList.toggle('is-known', known);
+    row.classList.toggle('is-wrong', wrong);
+    var mark = row.querySelector('.wmark');
+    if (mark) mark.textContent = wrong ? '错题' : (known ? '✓' : '');
+    var kb = row.querySelector('[data-word-known]');
+    if (kb) {
+      kb.classList.toggle('is-on', known);
+      kb.textContent = known ? '✓ 已认识' : '✓ 认识';
+    }
+    var wb = row.querySelector('[data-word-wrong]');
+    if (wb) {
+      wb.classList.toggle('is-on', wrong);
+      wb.textContent = wrong ? '移出错题本' : '⚑ 加入错题本';
+    }
+    wordStatsRefresh();
+  }
+
+  function wordStatsRefresh() {
+    var c = wordCounts();
+    var stat = app.querySelector('.words-stat');
+    if (stat) stat.innerHTML = '已认 <b>' + c.known + '</b> / ' + WORDS.length + ' · 错题 ' + c.wrong;
+    var chip = app.querySelector('[data-wfilter="wrong"]');
+    if (chip) chip.textContent = '错题本 ' + c.wrong;
+  }
+
+  function openWordRow(row, scrollTo) {
+    row.classList.add('is-open');
+    var more = row.querySelector('.wrow-more');
+    if (more) more.hidden = false;
+    if (scrollTo) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function renderWords(focus) {
+    document.title = '记单词 · 英语图文课';
+    var counts = wordCounts();
+    var filters = [
+      ['all', '全部'], ['t1', '高频'], ['t2', '中频'], ['t3', '低频'], ['wrong', '错题本 ' + counts.wrong]
+    ];
+    var filterHtml = filters.map(function (f) {
+      var on = wordFilter === f[0] ? ' is-on' : '';
+      return '<button class="chip' + on + '" data-wfilter="' + f[0] + '" type="button">' + f[1] + '</button>';
+    }).join('');
+
+    var groups = [1, 2, 3].map(function (t) {
+      var meta = WORD_TIERS[t];
+      var list = WORDS.filter(function (w) {
+        if (w.tier !== t) return false;
+        if (wordFilter === 'wrong') return !!state.wordsWrong[w.w];
+        if (/^t\d$/.test(wordFilter)) return wordFilter === 't' + t;
+        return true;
+      });
+      if (!list.length) return '';
+      return '' +
+        '<section class="word-tier" data-word-tier="' + t + '" style="--tc: var(' + meta.css + ')">' +
+          '<div class="word-tier-head">' +
+            '<span class="wt-dot" aria-hidden="true"></span>' +
+            '<span>' + meta.name + '</span>' +
+            '<span class="wt-sub">' + meta.sub + '</span>' +
+            '<span class="wt-count">' + list.length + ' 词</span>' +
+          '</div>' +
+          '<div class="wrows">' + list.map(wordRow).join('') + '</div>' +
+        '</section>';
+    }).join('');
+
+    app.innerHTML = '' +
+      '<div class="words wrap view-enter">' +
+        modeTabs('words') +
+        '<div class="words-head"><h1>记单词</h1><span class="words-stat">已认 <b>' + counts.known + '</b> / ' + WORDS.length + ' · 错题 ' + counts.wrong + '</span></div>' +
+        '<p class="words-note">按《四级词汇闪过》的思路：<b>高频 → 中频 → 低频</b>。先认词义，拿不准就点开例句；记不住的丢进错题本，刷词时会更常出现。</p>' +
+        '<div class="words-filters">' + filterHtml + '</div>' +
+        (groups || '<p class="words-note">这个筛选下还没有词。去「刷词」随便划几张，或者把筛选切回「全部」。</p>') +
+      '</div>';
+
+    if (focus && wordById.has(focus)) {
+      var rows = app.querySelectorAll('.wrow');
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute('data-w') === focus) {
+          openWordRow(rows[i], true);
+          break;
+        }
+      }
+    }
+  }
+
+  /* ------------------------------ 刷词 ------------------------------ */
+  function pickNextSwipe(exclude) {
+    var wrongIds = Object.keys(state.wordsWrong).filter(function (id) {
+      return wordById.has(id) && id !== exclude;
+    });
+    if (wrongIds.length && Math.random() < 0.34) {
+      return wordById.get(wrongIds[Math.floor(Math.random() * wrongIds.length)]);
+    }
+    if (!WORDS.length) return null;
+    swipeBasePos = (swipeBasePos + 1) % WORDS.length;
+    var w = WORDS[swipeBasePos];
+    if (w && w.w === exclude && WORDS.length > 1) {
+      swipeBasePos = (swipeBasePos + 1) % WORDS.length;
+      w = WORDS[swipeBasePos];
+    }
+    return w;
+  }
+
+  function swipeStatsRefresh() {
+    var c = wordCounts();
+    var stat = app.querySelector('.words-stat');
+    if (stat) stat.innerHTML = '已认 <b>' + c.known + '</b> / ' + WORDS.length + ' · 错题 ' + c.wrong;
+    var prog = app.querySelector('.swipe-progress');
+    if (prog) prog.textContent = '错题本 ' + c.wrong + ' 词 · 高频优先，错题会插队复现';
+  }
+
+  function showSwipe(w) {
+    swipeCurrent = w;
+    var card = document.getElementById('swipeCard');
+    if (!card || !w) return;
+    var meta = WORD_TIERS[w.tier] || WORD_TIERS[3];
+    var isWrong = !!state.wordsWrong[w.w];
+    card.classList.remove('is-revealed', 'is-out-up', 'is-in');
+    delete card.dataset.swiped;
+    card.innerHTML = '' +
+      '<span class="swipe-tier"><b>' + meta.name + '</b> · ' + esc(w.pos) + '</span>' +
+      (isWrong ? '<span class="swipe-badge-wrong">错题本</span>' : '') +
+      '<p class="swipe-word">' + esc(w.w) + '</p>' +
+      '<p class="swipe-ipa">' + esc(w.ipa) + '</p>' +
+      '<div class="swipe-reveal">' +
+        '<p class="swipe-mean">' + esc(w.mean) + '</p>' +
+        '<p class="swipe-ex">' + esc(w.ex) + '<span>' + esc(w.exZh) + '</span></p>' +
+      '</div>' +
+      '<span class="swipe-tap-hint">点一下看意思 · 上滑下一张</span>';
+    void card.offsetWidth;
+    card.classList.add('is-in');
+    swipeStatsRefresh();
+  }
+
+  function renderSwipe() {
+    document.title = '刷词 · 英语图文课';
+    app.innerHTML = '' +
+      '<div class="swipe wrap view-enter">' +
+        modeTabs('swipe') +
+        '<div class="words-head"><h1>刷词</h1><span class="words-stat"></span></div>' +
+        '<div class="swipe-stage"><div class="swipe-card" id="swipeCard" role="button" tabindex="0" aria-label="点一下看意思，上滑下一张"></div></div>' +
+        '<div class="swipe-actions">' +
+          '<button class="btn ghost" data-swipe-wrong type="button">还不认识</button>' +
+          '<button class="btn primary" data-swipe-known type="button">认识了</button>' +
+        '</div>' +
+        '<p class="swipe-progress"></p>' +
+      '</div>';
+    if (!swipeCurrent || !wordById.has(swipeCurrent.w)) swipeCurrent = pickNextSwipe(null);
+    showSwipe(swipeCurrent);
+    bindSwipeGestures();
+  }
+
+  function swipeAdvance() {
+    if (swipeBusy) return;
+    var card = document.getElementById('swipeCard');
+    var prevId = swipeCurrent ? swipeCurrent.w : null;
+    if (!card) return;
+    swipeBusy = true;
+    card.classList.add('is-out-up');
+    setTimeout(function () {
+      swipeBusy = false;
+      showSwipe(pickNextSwipe(prevId));
+    }, 160);
+  }
+
+  function swipeMark(kind) {
+    if (!swipeCurrent) return;
+    var id = swipeCurrent.w;
+    if (kind === 'known') {
+      state.wordsKnown[id] = 1;
+      delete state.wordsWrong[id];
+    } else {
+      state.wordsWrong[id] = 1;
+      delete state.wordsKnown[id];
+    }
+    saveState();
+    swipeAdvance();
+  }
+
+  function bindSwipeGestures() {
+    var card = document.getElementById('swipeCard');
+    if (!card) return;
+    var startY = 0, dy = 0, dragging = false;
+    card.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) return;
+      startY = e.touches[0].clientY;
+      dy = 0;
+      dragging = true;
+      card.style.transition = 'none';
+    }, { passive: true });
+    card.addEventListener('touchmove', function (e) {
+      if (!dragging) return;
+      dy = e.touches[0].clientY - startY;
+      if (dy < 0) card.style.transform = 'translateY(' + Math.round(dy * 0.55) + 'px)';
+    }, { passive: true });
+    card.addEventListener('touchend', function () {
+      if (!dragging) return;
+      dragging = false;
+      card.style.transition = '';
+      card.style.transform = '';
+      if (dy < -70) {
+        card.dataset.swiped = '1';
+        swipeAdvance();
+      }
+      dy = 0;
+    });
+    card.addEventListener('click', function () {
+      if (card.dataset.swiped === '1') { delete card.dataset.swiped; return; }
+      card.classList.toggle('is-revealed');
     });
   }
 
@@ -495,16 +793,30 @@
 
   /* ------------------------------ 路由 ------------------------------ */
   function route() {
+    if (lastView === 'home') homeScroll = window.scrollY;
     var m = location.hash.match(/^#\/lesson\/(\d+)$/);
     if (m) {
-      if (lastView === 'home') homeScroll = window.scrollY;
       renderLesson(Number(m[1]));
       window.scrollTo(0, 0);
       lastView = 'lesson';
       return;
     }
+    var mw = location.hash.match(/^#\/words(?:\/([^\/]*))?$/);
+    if (mw) {
+      var focus = mw[1] ? decodeURIComponent(mw[1]) : null;
+      renderWords(focus);
+      window.scrollTo(0, 0);
+      lastView = 'words';
+      return;
+    }
+    if (/^#\/swipe$/.test(location.hash)) {
+      renderSwipe();
+      window.scrollTo(0, 0);
+      lastView = 'swipe';
+      return;
+    }
     renderHome();
-    if (lastView === 'lesson') {
+    if (lastView && lastView !== 'home') {
       var y = homeScroll;
       requestAnimationFrame(function () { window.scrollTo(0, y || 0); });
     } else {
@@ -536,6 +848,57 @@
   /* ------------------------------ 事件 ------------------------------ */
   document.addEventListener('click', function (e) {
     var t = e.target;
+
+    var modeBtn = t.closest('[data-mode]');
+    if (modeBtn) {
+      var mode = modeBtn.getAttribute('data-mode');
+      location.hash = mode === 'home' ? '#/' : '#/' + mode;
+      return;
+    }
+
+    var wfilter = t.closest('[data-wfilter]');
+    if (wfilter) {
+      wordFilter = wfilter.getAttribute('data-wfilter');
+      renderWords(null);
+      return;
+    }
+    var wopen = t.closest('[data-word-open]');
+    if (wopen) {
+      var wrow = wopen.closest('.wrow');
+      if (wrow) {
+        var more = wrow.querySelector('.wrow-more');
+        var open = wrow.classList.toggle('is-open');
+        if (more) more.hidden = !open;
+      }
+      return;
+    }
+    var wk = t.closest('[data-word-known]');
+    if (wk) {
+      var wr = wk.closest('.wrow');
+      var wid = wr ? wr.getAttribute('data-w') : null;
+      if (wid) {
+        if (state.wordsKnown[wid]) delete state.wordsKnown[wid];
+        else state.wordsKnown[wid] = 1;
+        saveState();
+        wordRowRefresh(wr, wid);
+      }
+      return;
+    }
+    var ww = t.closest('[data-word-wrong]');
+    if (ww) {
+      var wr2 = ww.closest('.wrow');
+      var wid2 = wr2 ? wr2.getAttribute('data-w') : null;
+      if (wid2) {
+        if (state.wordsWrong[wid2]) delete state.wordsWrong[wid2];
+        else state.wordsWrong[wid2] = 1;
+        saveState();
+        wordRowRefresh(wr2, wid2);
+        if (wordFilter === 'wrong' && !state.wordsWrong[wid2]) wr2.hidden = true;
+      }
+      return;
+    }
+    if (t.closest('[data-swipe-known]')) { swipeMark('known'); return; }
+    if (t.closest('[data-swipe-wrong]')) { swipeMark('wrong'); return; }
 
     var quizOpt = t.closest('.qopt');
     if (quizOpt) {
@@ -622,6 +985,18 @@
   });
 
   document.addEventListener('keydown', function (e) {
+    if (lastView === 'swipe') {
+      if (e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        swipeAdvance();
+        return;
+      }
+      if (e.key === 'Enter') {
+        var sc = document.getElementById('swipeCard');
+        if (sc) sc.classList.toggle('is-revealed');
+        return;
+      }
+    }
     if (lastView !== 'lesson') return;
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     var bodyEl = document.getElementById('lessonBody');

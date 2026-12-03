@@ -929,6 +929,201 @@ main { display: block; }
 @media (prefers-reduced-motion: reduce) {
   .daily-strip.pulse { animation: none; }
 }
+
+/* ---------- 模式切换 ---------- */
+.mode-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+}
+.mode-tab {
+  flex: 1 1 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 8px 4px;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.mode-tab.is-on { background: var(--ink); color: var(--paper); font-weight: 600; }
+.mode-tab .mt-count { font-size: 10.5px; opacity: .72; margin-left: 2px; }
+
+/* ---------- 课卡上的关联词 ---------- */
+.card-words { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 7px; }
+.cw {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tc) 5%, var(--paper));
+  font-size: 10.5px;
+  line-height: 1.7;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cw b {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+/* ---------- 记单词 ---------- */
+.words { padding-top: 18px; padding-bottom: 60px; }
+.words-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 6px;
+}
+.words-head h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(24px, 6.4vw, 30px);
+  font-weight: 700;
+}
+.words-stat { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.words-note { margin: 8px 0 14px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+.words-note b { color: var(--ink-2); font-weight: 600; }
+.words-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.word-tier { margin-top: 18px; }
+.word-tier-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 15px;
+}
+.wt-dot {
+  width: 9px; height: 9px;
+  border-radius: 3px;
+  background: var(--tc);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tc) 13%, transparent);
+  flex: 0 0 auto;
+}
+.wt-sub { font-family: var(--sans); font-weight: 400; font-size: 11px; color: var(--muted); }
+.wt-count { margin-left: auto; font-family: var(--sans); font-size: 11.5px; color: var(--tc); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wrows { display: flex; flex-direction: column; gap: 7px; }
+.wrow {
+  border: 1px solid var(--line-2);
+  border-radius: 13px;
+  background: var(--paper-2);
+  overflow: hidden;
+  transition: border-color .15s ease, background .15s ease;
+}
+.wrow.is-wrong { border-color: color-mix(in srgb, var(--accent) 38%, var(--line-2)); }
+.wrow.is-known { background: color-mix(in srgb, var(--teal) 5%, var(--paper-2)); }
+.wrow-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 13px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.wword { font-family: Georgia, "Times New Roman", serif; font-weight: 700; font-size: 16.5px; color: var(--ink); }
+.wipa { font-size: 11.5px; color: var(--muted); }
+.wmean { margin-left: auto; font-size: 12.5px; color: var(--ink-2); }
+.wmark { font-size: 10.5px; color: var(--teal); }
+.wrow.is-wrong .wmark { color: var(--accent); }
+.wrow.is-open .wrow-main { border-bottom: 1px dashed var(--line-2); }
+.wrow-more { padding: 10px 13px 12px; }
+.wex { margin: 0 0 10px; font-size: 13px; line-height: 1.65; color: var(--ink-2); }
+.wex span { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.wacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.wbtn {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 32px;
+}
+.wbtn.is-on { background: var(--teal); border-color: var(--teal); color: #fff; }
+.wbtn[data-word-wrong].is-on { background: var(--accent); border-color: var(--accent); }
+:root[data-theme="dark"] .wbtn.is-on { color: #171412; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wbtn.is-on { color: #171412; } }
+
+/* ---------- 刷词 ---------- */
+.swipe { padding-top: 12px; padding-bottom: 40px; }
+.swipe-stage { position: relative; margin-top: 14px; height: min(56vh, 440px); min-height: 320px; }
+.swipe-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 30px 22px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform .18s ease, opacity .18s ease;
+}
+.swipe-card.is-out-up { transform: translateY(-112%) rotate(-1.5deg); opacity: 0; }
+.swipe-card.is-in { animation: swipeIn .2s ease both; }
+@keyframes swipeIn {
+  from { transform: translateY(14px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swipe-card, .swipe-card.is-in { transition: none; animation: none; }
+}
+.swipe-tier { position: absolute; top: 16px; left: 18px; font-size: 10.5px; letter-spacing: .08em; color: var(--muted); }
+.swipe-tier b { color: var(--accent); font-weight: 600; }
+.swipe-badge-wrong {
+  position: absolute;
+  top: 13px; right: 15px;
+  font-size: 10.5px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--paper-2);
+}
+.swipe-word {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(38px, 12vw, 54px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .01em;
+}
+.swipe-ipa { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.swipe-reveal { display: none; margin-top: 20px; max-width: 370px; }
+.swipe-card.is-revealed .swipe-reveal { display: block; }
+.swipe-mean { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink); }
+.swipe-ex { margin: 10px 0 0; font-size: 13px; line-height: 1.65; color: var(--ink-2); }
+.swipe-ex span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.swipe-tap-hint { position: absolute; bottom: 16px; left: 0; right: 0; font-size: 11px; color: var(--muted); }
+.swipe-card.is-revealed .swipe-tap-hint { display: none; }
+.swipe-actions { display: flex; gap: 10px; margin-top: 18px; }
+.swipe-actions .btn { flex: 1 1 0; min-height: 48px; }
+.swipe-progress { margin: 12px 0 0; text-align: center; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-512.png">
@@ -959,6 +1154,7 @@ main { display: block; }
 
 <script src="lessons.js" defer></script>
 <script src="quizzes.js" defer></script>
+<script src="words.js" defer></script>
 <script src="app.js" defer></script>
 
 <script>

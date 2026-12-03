@@ -1,12 +1,13 @@
 /* 由 pwa/build.js 生成；改源站后重新运行 */
-const CACHE = 'english-pwa-3cb9ae062953';
+const CACHE = 'english-pwa-0d4b4edda827';
 const ASSETS = [
   "./",
   "./app.js",
   "./icons/icon-512.png",
   "./index.html",
   "./lessons.js",
-  "./quizzes.js"
+  "./quizzes.js",
+  "./words.js"
 ];
 const OFFLINE = new URL('index.html', self.location.href).href;
 
