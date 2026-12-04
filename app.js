@@ -15,6 +15,42 @@
   var WORDS = (window.WORDS || []).slice().sort(function (a, b) { return a.tier - b.tier; });
   var wordById = new Map();
   WORDS.forEach(function (w) { wordById.set(w.w, w); });
+
+  /* 档内乱序：先按频次分三档，每档内部洗牌 */
+  function shuffleIds(list) {
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = list[i];
+      list[i] = list[j];
+      list[j] = t;
+    }
+    return list;
+  }
+  function shuffledWordIds() {
+    var out = [];
+    [1, 2, 3].forEach(function (t) {
+      var group = [];
+      WORDS.forEach(function (w) { if (w.tier === t) group.push(w.w); });
+      out = out.concat(shuffleIds(group));
+    });
+    return out;
+  }
+  function ensureWordOrder(st) {
+    var seen = {};
+    var order = (Array.isArray(st.wordOrder) ? st.wordOrder : []).filter(function (id) {
+      if (!wordById.has(id) || seen[id]) return false;
+      seen[id] = 1;
+      return true;
+    });
+    if (order.length !== WORDS.length) order = shuffledWordIds();
+    st.wordOrder = order;
+  }
+  function wordOrderIndex() {
+    var idx = {};
+    (state.wordOrder || []).forEach(function (id, i) { idx[id] = i; });
+    return idx;
+  }
+
   var WORD_TIERS = {
     1: { name: '高频必考', sub: '最常考，先刷这一档', css: '--t1' },
     2: { name: '中频常考', sub: '阅读里反复出现', css: '--t2' },
@@ -23,6 +59,7 @@
   var wordFilter = 'all';
   var swipeCurrent = null;
   var swipeBasePos = -1;
+  var swipeDeck = null;
   var swipeBusy = false;
 
   var TIERS = {
@@ -34,6 +71,7 @@
   var TIER_ORDER = [1, 2, 3, 4];
 
   var state = loadState();
+  saveState(state);
   var homeFilter = 'all';
   var homeScroll = 0;
   var lastView = null;
@@ -45,7 +83,7 @@
   }
 
   function loadState() {
-    var out = { done: {}, last: null, quiz: {}, daily: { date: '', ids: [] }, wordsKnown: {}, wordsWrong: {} };
+    var out = { done: {}, last: null, quiz: {}, daily: { date: '', ids: [] }, wordsKnown: {}, wordsWrong: {}, wordOrder: [] };
     try {
       var raw = localStorage.getItem(KEY);
       if (raw) {
@@ -57,6 +95,7 @@
           if (p.daily && typeof p.daily === 'object' && Array.isArray(p.daily.ids)) out.daily = p.daily;
           if (p.wordsKnown && typeof p.wordsKnown === 'object') out.wordsKnown = p.wordsKnown;
           if (p.wordsWrong && typeof p.wordsWrong === 'object') out.wordsWrong = p.wordsWrong;
+          if (Array.isArray(p.wordOrder)) out.wordOrder = p.wordOrder;
         }
       }
     } catch (e) {}
@@ -80,6 +119,7 @@
       if (wordById.has(k)) wclean[k] = 1;
     });
     out.wordsWrong = wclean;
+    ensureWordOrder(out);
     if (out.last != null && !byId.has(out.last)) out.last = null;
     ensureToday(out);
     return out;
@@ -208,7 +248,7 @@
         '<section class="hero">' +
           '<p class="eyebrow">大学英语四级 · 图文速学</p>' +
           '<h1>一天一课，<br>把英语<em>看懂</em>。</h1>' +
-          '<p class="hero-sub">' + total + ' 张图文卡片 · ' + WORDS.length + ' 个四级高频词 · 每天一课，再加几张词卡，不用追长视频。</p>' +
+          '<p class="hero-sub">' + total + ' 张图文卡片 · ' + WORDS.length + ' 个四级核心词 · 每天一课，再加几张词卡，不用追长视频。</p>' +
           '<div class="hero-row">' +
             '<div class="ring" role="img" aria-label="已学 ' + done + ' / ' + total + '">' +
               '<svg viewBox="0 0 100 100">' +
@@ -372,6 +412,7 @@
       return '<button class="chip' + on + '" data-wfilter="' + f[0] + '" type="button">' + f[1] + '</button>';
     }).join('');
 
+    var orderPos = wordOrderIndex();
     var groups = [1, 2, 3].map(function (t) {
       var meta = WORD_TIERS[t];
       var list = WORDS.filter(function (w) {
@@ -379,6 +420,10 @@
         if (wordFilter === 'wrong') return !!state.wordsWrong[w.w];
         if (/^t\d$/.test(wordFilter)) return wordFilter === 't' + t;
         return true;
+      }).sort(function (a, b) {
+        var pa = orderPos[a.w] == null ? 1e9 : orderPos[a.w];
+        var pb = orderPos[b.w] == null ? 1e9 : orderPos[b.w];
+        return pa - pb;
       });
       if (!list.length) return '';
       return '' +
@@ -397,8 +442,8 @@
       '<div class="words wrap view-enter">' +
         modeTabs('words') +
         '<div class="words-head"><h1>记单词</h1><span class="words-stat">已认 <b>' + counts.known + '</b> / ' + WORDS.length + ' · 错题 ' + counts.wrong + '</span></div>' +
-        '<p class="words-note">按《四级词汇闪过》的思路：<b>高频 → 中频 → 低频</b>。先认词义，拿不准就点开例句；记不住的丢进错题本，刷词时会更常出现。</p>' +
-        '<div class="words-filters">' + filterHtml + '</div>' +
+        '<p class="words-note">按《四级词汇闪过》的思路：<b>高频 → 中频 → 低频</b>，每档内部乱序，避免按字母死记。先认词义，拿不准就点开例句；记不住的丢进错题本，刷词时会更常出现。</p>' +
+        '<div class="words-filters">' + filterHtml + '<button class="chip" data-word-shuffle type="button" title="重新洗牌">⇄ 打乱</button></div>' +
         (groups || '<p class="words-note">这个筛选下还没有词。去「刷词」随便划几张，或者把筛选切回「全部」。</p>') +
       '</div>';
 
@@ -422,11 +467,19 @@
       return wordById.get(wrongIds[Math.floor(Math.random() * wrongIds.length)]);
     }
     if (!WORDS.length) return null;
-    swipeBasePos = (swipeBasePos + 1) % WORDS.length;
-    var w = WORDS[swipeBasePos];
-    if (w && w.w === exclude && WORDS.length > 1) {
-      swipeBasePos = (swipeBasePos + 1) % WORDS.length;
-      w = WORDS[swipeBasePos];
+    if (!swipeDeck || !swipeDeck.length || swipeBasePos + 1 >= swipeDeck.length) {
+      swipeDeck = shuffledWordIds();
+      swipeBasePos = -1;
+    }
+    swipeBasePos++;
+    var w = wordById.get(swipeDeck[swipeBasePos]);
+    if (w && w.w === exclude && swipeDeck.length > 1) {
+      if (swipeBasePos + 1 >= swipeDeck.length) {
+        swipeDeck = shuffledWordIds();
+        swipeBasePos = -1;
+      }
+      swipeBasePos++;
+      w = wordById.get(swipeDeck[swipeBasePos]);
     }
     return w;
   }
@@ -859,6 +912,15 @@
     var wfilter = t.closest('[data-wfilter]');
     if (wfilter) {
       wordFilter = wfilter.getAttribute('data-wfilter');
+      renderWords(null);
+      return;
+    }
+    var wshuffle = t.closest('[data-word-shuffle]');
+    if (wshuffle) {
+      state.wordOrder = shuffledWordIds();
+      saveState();
+      swipeDeck = null;
+      swipeBasePos = -1;
       renderWords(null);
       return;
     }
